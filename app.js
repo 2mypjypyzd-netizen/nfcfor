@@ -1,0 +1,39 @@
+const $=id=>document.getElementById(id),audio=$('audio'),canvas=$('sea'),ctx=canvas.getContext('2d');
+const verses=window.FUMU_VERSES;
+let page=0,started=false,holding=false,lift=0,w=0,h=0,last=0;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function showVerse(){ $('lyric').replaceChildren(...verses[page].map(line=>{const p=document.createElement('p');p.textContent=line;return p}));$('page').textContent=`自由翻閱 ${page+1} / ${verses.length}`;$('prev').disabled=page===0;$('next').disabled=page===verses.length-1; }
+$('prev').onclick=()=>{if(page>0){page--;showVerse()}};
+$('next').onclick=()=>{if(page<verses.length-1){page++;showVerse()}};
+const format=t=>Number.isFinite(t)?`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`:'—:—';
+async function play(){try{await audio.play();$('status').textContent='';if(!started){started=true;$('welcome').hidden=true;for(const id of ['journey','controls','sound'])$(id).hidden=false;showVerse();$('hold').focus();}}catch(e){$('status').textContent='音樂暫時無法播放，請再點一次，或確認網路連線。';}}
+$('enter').onclick=play;
+$('play').onclick=()=>audio.paused?play():audio.pause();
+function playState(){$('play').textContent=audio.paused?'▷':'Ⅱ';$('play').setAttribute('aria-label',audio.paused?'播放':'暫停');}
+for(const e of ['play','pause','ended'])audio.addEventListener(e,playState);
+audio.addEventListener('loadedmetadata',()=>{$('duration').textContent=format(audio.duration)});
+audio.addEventListener('error',()=>{$('status').textContent='音樂載入失敗，請確認網路後重新開啟。'});
+audio.addEventListener('timeupdate',()=>{$('time').textContent=format(audio.currentTime);$('seek').value=audio.duration?audio.currentTime/audio.duration*100:0;});
+$('seek').addEventListener('input',()=>{if(Number.isFinite(audio.duration))audio.currentTime=Number($('seek').value)/100*audio.duration;});
+$('replay').onclick=()=>{audio.currentTime=0;page=0;lift=0;showVerse();play();};
+$('sound').onclick=()=>{audio.muted=!audio.muted;$('sound').textContent=audio.muted?'聲音 關':'聲音 開';$('sound').setAttribute('aria-label',audio.muted?'開啟聲音':'靜音');};
+function hold(value){holding=value;$('hold').classList.toggle('holding',value);$('hold-label').textContent=value?'接住了，慢慢往上':'長按，接住微光';$('whisper').textContent=value?'此刻，有一束光為你停留。':'你可以慢慢來。';}
+$('hold').addEventListener('pointerdown',e=>{e.preventDefault();$('hold').setPointerCapture(e.pointerId);hold(true)});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])$('hold').addEventListener(event,()=>hold(false));
+$('hold').addEventListener('contextmenu',e=>e.preventDefault());
+$('hold').addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();hold(true)}});
+$('hold').addEventListener('keyup',e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();hold(false)}});
+window.addEventListener('blur',()=>hold(false));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hold(false)});
+function resize(){w=innerWidth;h=$('experience').clientHeight;const dpr=Math.min(devicePixelRatio,2);canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+window.addEventListener('resize',resize);resize();
+const motes=Array.from({length:65},()=>({x:Math.random(),y:Math.random(),r:Math.random()*1.6+.3,s:Math.random()*.015+.005}));
+const chapters=['01 / 沉入深海','02 / 遇見浮木','03 / 被你接住','04 / 向光上浮','05 / 水面之上'];
+function frame(ms){requestAnimationFrame(frame);if(document.hidden||ms-last<(reduced?200:32))return;const dt=Math.min((ms-last)/1000,.1);last=ms;const t=reduced?0:ms/1000;lift=Math.max(0,Math.min(1,lift+(holding?.3:-.12)*dt));const p=started&&audio.duration?audio.currentTime/audio.duration:0;const dawn=Math.max(0,Math.min(1,(p-.75)*4));const depth=p*.65+lift*.1;document.body.classList.toggle('light',dawn>.68);$('chapter').textContent=chapters[Math.min(4,Math.floor(p*5))];
+const bg=ctx.createLinearGradient(0,0,w*.3,h);bg.addColorStop(0,`rgb(${8+dawn*172},${36+dawn*153},${47+dawn*124})`);bg.addColorStop(.5,`rgb(${5+dawn*76},${27+depth*28+dawn*100},${39+depth*28+dawn*91})`);bg.addColorStop(1,`rgb(${3+dawn*27},${13+dawn*83},${23+dawn*93})`);ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+ctx.save();ctx.globalCompositeOperation='screen';for(let i=0;i<7;i++){const x=w*(.42+i*.046)+Math.sin(t*.12+i)*18;const g=ctx.createLinearGradient(x,0,x+w*.2,h*.85);g.addColorStop(0,`rgba(182,216,184,${.10+lift*.035})`);g.addColorStop(1,'rgba(100,180,165,0)');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+w*.035,0);ctx.lineTo(x+w*.36,h*.9);ctx.lineTo(x-w*.1,h*.9);ctx.fill();}
+const glow=ctx.createRadialGradient(w*.62,h*.06,0,w*.62,h*.06,w*.5);glow.addColorStop(0,`rgba(240,222,169,${.12+dawn*.65+lift*.14})`);glow.addColorStop(1,'rgba(172,199,181,0)');ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);ctx.restore();
+for(const m of motes){const y=((m.y-(reduced?0:t*m.s*(1+lift)))%1+1)%1*h;ctx.beginPath();ctx.arc(m.x*w+Math.sin(t*.3+m.y*9)*12,y,m.r,0,Math.PI*2);ctx.fillStyle=`rgba(200,221,207,${.12+m.r*.1})`;ctx.fill();}
+if(dawn>0){ctx.strokeStyle=`rgba(242,231,187,${dawn*.35})`;ctx.lineWidth=1;for(let j=0;j<22;j++){const y=h*(.48+j*.024);ctx.beginPath();for(let x=0;x<=w;x+=12){const yy=y+Math.sin(x*.011+t*.25+j)*3+Math.sin(x*.023-j)*2;x?ctx.lineTo(x,yy):ctx.moveTo(x,yy);}ctx.stroke();}}
+}
+requestAnimationFrame(frame);
